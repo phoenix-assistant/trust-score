@@ -1,46 +1,24 @@
 {
-  "name": "@phoenixaihub/trust-score",
-  "version": "0.1.0",
-  "description": "Composite trust scoring for code files (0-100). Measures AI-generation likelihood, review depth, test coverage, code age, dependency risk, and author diversity.",
+  "name": "trust-score",
+  "private": true,
   "type": "module",
-  "bin": {
-    "trust-score": "./dist/cli.js"
-  },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
-  },
-  "files": ["dist"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "build": "tsc",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "lint": "tsc --noEmit",
-    "prepublishOnly": "npm run build"
-  },
-  "keywords": ["trust", "code-quality", "ai-detection", "code-review", "security", "cli"],
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/phoenix-assistant/trust-score.git"
-  },
-  "engines": {
-    "node": ">=18"
-  },
-  "dependencies": {
-    "chalk": "^5.3.0",
-    "cli-table3": "^0.6.5",
-    "commander": "^12.1.0",
-    "glob": "^11.0.0",
-    "simple-git": "^3.27.0"
+    "build": "turbo build",
+    "test": "turbo test",
+    "lint": "turbo lint",
+    "clean": "turbo clean"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0",
+    "@types/node": "^22.0.0"
+  },
+  "packageManager": "npm@10.9.2",
+  "engines": {
+    "node": ">=20"
   }
 }

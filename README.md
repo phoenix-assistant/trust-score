@@ -1,111 +1,163 @@
 # trust-score
 
-> Composite trust scoring for code files. Know which files to trust and which need attention.
+Composite trust scoring for code. Analyze codebases across multiple trust signals — AI-generation detection, review depth, test coverage, dependency health, and code complexity — to produce an explainable 0-100 trust score.
 
-Every file in your codebase has a different level of trustworthiness. A battle-tested utility with 5 authors, thorough tests, and clean history is more reliable than a freshly AI-generated file with no reviews. **trust-score** quantifies this.
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Scores (0-100)
+## Why?
 
-| Factor | Weight | What it measures |
+Not all code is created equal. A function written by a senior engineer, reviewed by two peers, backed by 95% test coverage, and using well-maintained dependencies deserves more trust than AI-generated boilerplate with no reviews and no tests.
+
+**trust-score** quantifies this intuition into a single, actionable number.
+
+## Packages
+
+| Package | Description |
+|---------|-------------|
+| [`@phoenixaihub/trust-score-core`](packages/core) | Scoring engine, analyzers, SQLite storage |
+| [`@phoenixaihub/trust-score-cli`](packages/cli) | CLI tool for scanning, CI gates, badges |
+| [`@phoenixaihub/trust-score-github`](packages/github) | GitHub webhook for PR comments + status checks |
+
+## Quick Start
+
+```bash
+npm install @phoenixaihub/trust-score-cli -g
+
+# Scan current directory
+trust-score scan --report
+
+# CI gate (exit 1 if below threshold)
+trust-score ci --threshold 60
+
+# Generate badge
+trust-score badge -o badge.svg
+
+# View history
+trust-score history
+```
+
+## Trust Signals
+
+| Signal | Weight | What it measures |
 |--------|--------|-----------------|
-| AI Likelihood | 15% | Heuristic detection of AI-generated code patterns |
-| Review Depth | 20% | Git history analysis: merge commits, co-authors, PR signals |
-| Test Coverage | 15% | Corresponding test files, coverage reports |
-| Code Age | 15% | How battle-tested: age, churn rate, maintenance activity |
-| Dependency Risk | 15% | Dangerous patterns (`eval`, dynamic requires), dep count |
-| Author Diversity | 20% | Bus factor — how many unique contributors |
+| **AI Detection** | 25% | Stylometric heuristics — entropy, naming patterns, comment density, generic name ratio |
+| **Review Depth** | 20% | Git history — unique authors, reviewers (from merges), commit frequency |
+| **Test Coverage** | 25% | Line coverage from lcov or Cobertura reports |
+| **Dependency Health** | 15% | Known vulnerabilities in package-lock.json / requirements.txt |
+| **Code Complexity** | 15% | Cyclomatic complexity, nesting depth, function length |
 
-## Install
+Each signal produces a 0-100 score. The composite score is a weighted average with full explainability — every file shows which signals contributed what.
 
-```bash
-npm install -g @phoenixaihub/trust-score
-```
+## CLI Commands
 
-Or as a dev dependency:
+### `trust-score scan [dir]`
 
-```bash
-npm install -D @phoenixaihub/trust-score
-```
-
-## Usage
-
-### Scan files
+Scan a directory and compute trust scores for all code files.
 
 ```bash
-# Score all files in a directory
-trust-score scan ./src
-
-# Score a single file
-trust-score scan ./src/index.ts
-
-# JSON output
-trust-score scan ./src --format json
-
-# Save to file
-trust-score scan ./src --output report.html
+trust-score scan ./src --report           # Pretty output with per-file breakdown
+trust-score scan ./src --json             # JSON output
+trust-score scan ./src -c coverage/lcov.info  # Include coverage data
+trust-score scan ./src -o results.json    # Save to file
 ```
 
-### Full report
+### `trust-score ci`
+
+CI mode — fails if score is below threshold.
 
 ```bash
-trust-score report ./src --format table
-trust-score report ./src --format json
-trust-score report ./src --format html --output report.html
+trust-score ci --threshold 70
 ```
 
-### CI gate
+### `trust-score diff [ref1] [ref2]`
 
-Fail your pipeline if any file drops below a threshold:
+Compare trust scores between git refs.
 
 ```bash
-trust-score ci ./src --threshold 60
+trust-score diff HEAD~5 HEAD
 ```
 
-Exit code 1 if any file scores below 60.
+### `trust-score badge`
 
-### Diff
-
-See trust score changes in recent commits:
+Generate an SVG badge for your README.
 
 ```bash
-trust-score diff HEAD~1
-trust-score diff main
+trust-score badge -o trust-score-badge.svg
 ```
 
-## GitHub Action
+### `trust-score history`
 
-```yaml
-- name: Trust Score CI
-  run: |
-    npm install -g @phoenixaihub/trust-score
-    trust-score ci ./src --threshold 60
+Show trust score trend over time (from local SQLite DB).
+
+```bash
+trust-score history -n 30
 ```
 
-See [`.github/workflows/trust-score.yml`](.github/workflows/trust-score.yml) for a full example.
+## GitHub Integration
+
+Deploy the webhook handler to receive PR events and automatically:
+- Comment with per-file trust score table
+- Set commit status check (pass/fail based on threshold)
+
+```typescript
+import { createWebhookHandler } from '@phoenixaihub/trust-score-github';
+
+const app = createWebhookHandler({
+  token: process.env.GITHUB_TOKEN!,
+  threshold: 60,
+  workDir: '/tmp/repo',
+});
+
+export default app; // Deploy to Cloudflare Workers, Vercel, etc.
+```
 
 ## Programmatic API
 
 ```typescript
-import { scanFile, scanDirectory, findRepoRoot } from '@phoenixaihub/trust-score';
+import { scan, detectAiGeneration, ScoreStore } from '@phoenixaihub/trust-score-core';
 
-const repoRoot = await findRepoRoot('./src');
-const scores = await scanDirectory('./src', repoRoot);
+// Full scan
+const result = scan({ dir: './src', coverageReport: './coverage/lcov.info' });
+console.log(`Trust Score: ${result.score}/100`);
 
-for (const file of scores) {
-  console.log(`${file.file}: ${file.overall}/100`);
-}
+// Individual signals
+const aiResult = detectAiGeneration(sourceCode);
+console.log(`AI likelihood: ${aiResult.details.aiLikelihood}`);
+
+// Score history
+const store = new ScoreStore('.trust-score.db');
+store.save(result);
+const history = store.getHistory(10);
 ```
 
-## Example Output
+## Custom Weights
 
+```typescript
+const result = scan({
+  dir: './src',
+  weights: {
+    aiDetection: 0.30,
+    reviewDepth: 0.25,
+    testCoverage: 0.20,
+    dependencyHealth: 0.15,
+    codeComplexity: 0.10,
+  },
+});
 ```
-┌────────────────────────────────────────┬────────┬──────┬────────┬───────┬──────┬──────┬─────────┐
-│ File                                   │ Score  │ AI   │ Review │ Tests │ Age  │ Deps │ Authors │
-├────────────────────────────────────────┼────────┼──────┼────────┼───────┼──────┼──────┼─────────┤
-│ src/utils/logger.ts                    │ 82     │ 95   │ 70     │ 75    │ 90   │ 80   │ 80      │
-│ src/handlers/webhook.ts                │ 45     │ 55   │ 30     │ 20    │ 40   │ 75   │ 30      │
-│ src/generated/api-client.ts            │ 23     │ 10   │ 20     │ 35    │ 10   │ 60   │ 30      │
-└────────────────────────────────────────┴────────┴──────┴────────┴───────┴──────┴──────┴─────────┘
+
+## Supported Languages
+
+- JavaScript / TypeScript (.js, .jsx, .ts, .tsx, .mjs, .cjs)
+- Python (.py, .pyw)
+
+## Development
+
+```bash
+git clone https://github.com/phoenix-assistant/trust-score.git
+cd trust-score
+npm install
+npm run build
+npm test
 ```
 
 ## License
