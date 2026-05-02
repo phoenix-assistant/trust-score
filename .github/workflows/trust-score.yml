@@ -1,0 +1,35 @@
+name: Trust Score CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  trust-score:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for git analysis
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install trust-score
+        run: npm install -g @phoenixaihub/trust-score
+
+      - name: Run trust score CI gate
+        run: trust-score ci ./src --threshold 60
+
+      - name: Generate report
+        if: always()
+        run: trust-score report ./src --format html --output trust-report.html
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trust-score-report
+          path: trust-report.html
